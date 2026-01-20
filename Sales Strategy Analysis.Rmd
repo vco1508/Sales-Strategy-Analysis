@@ -1,0 +1,150 @@
+---
+title: Final Project
+author: "Co Nguyen"
+date: "`r Sys.Date()`"
+output: 
+  html_document:
+    code_folding: hide
+---
+
+::: {style="text-align: center;"}
+<h2>**Sales Strategy Analysis**</h2>
+:::
+
+##  {.tabset .tabset-fade .tabset-pills}
+
+### Introduction
+
+<center>
+
+<h2>**Introduction**</h2>
+
+</center>
+
+The packages I'm going to use for this project is from: <https://bradleyboehmke.github.io/completejourney/articles/completejourney.html>. **completejourney** provides access to data sets characterizing household level transactions over one year from households who are frequent shoppers at a grocery store. It contains all of each household’s purchases, not just those from a limited number of categories. From there, I joined *transactions*, *demographics*, *campaigns* and *campaign_descriptions* to create the **analysis** data set.
+
+My analysis will provide answers to critical questions:
+
+-   **Campaign Effectiveness:** Which campaigns bring high sales?
+
+-   **Demographic Insights:** Which demographics responded positively to the campaign efforts?
+
+-   **Optimal Timing:** What is the best time to reintroduce successful campaigns for the highest sales?
+
+<center>
+
+### Packages Required
+
+```{r, message=FALSE, warning=FALSE}
+library(tidymodels)
+library(tidyverse)
+library(completejourney)
+library(dplyr)
+library(ggplot2)
+library(lubridate)
+library(DT)
+library(gridExtra)
+```
+
+### Data Preparation {.tabset .tabset-fade .tabset-pills}
+
+#### Dataframe Joining
+
+```{r, message=FALSE, warning=FALSE}
+
+transactions <- get_transactions()
+join <- inner_join(transactions, demographics, by = "household_id")
+join1 <- inner_join(join, campaigns, by = "household_id")
+analysis <- inner_join(join1, campaign_descriptions, by = "campaign_id")
+
+```
+
+#### Overview of Our Data Sets
+
+<h2>**Explore a Snapshot of Analysis Data**</h2>
+
+```{r, message=FALSE, warning=FALSE}
+datatable(head(analysis, 15))
+```
+
+#### Structure
+
+Below is an overview of the metadata for various datasets used in the analysis:
+
+<h3>Analysis</h3>
+
+```{r, message=FALSE, warning=FALSE}
+
+glimpse(analysis) 
+
+print(colSums(is.na(analysis))) 
+
+```
+
+### Exploratory Data Analysis
+
+<h1>Which campaigns bring high sales?</h1>
+
+```{r, message=FALSE, warning=FALSE, fig.align='center', fig.width=10}
+analysis1 <- analysis %>%
+  group_by(campaign_id, sales_value, campaign_type, transaction_timestamp, age) %>%
+  summarize(total_sales = sum(sales_value))
+
+ggplot(analysis1, aes(x = campaign_id, y = total_sales, fill = campaign_type)) +
+  geom_bar(stat = "identity") +
+  scale_y_continuous(labels = scales::dollar_format()) +
+  labs(x = "Campaign ID", y = "Sales",
+       title = "Campaign Total Sales Analysis") +
+  scale_fill_viridis_d()+
+  theme_minimal() 
+```
+
+**Campaign Effectiveness:** Which campaigns bring high sales? As we look at the distribution amongst campaign types, we can see that **Campaign Type A** has brought impressively higher sales in comparison to *Types B and C*, hence it is the most effective campaign type. Among type A, campaign ID number **18**, **13**, and **8** contribute to the highest sales, respectively.
+
+<h1>Which demographics responded positively to the campaign efforts?</h1>
+
+```{r, message=FALSE, warning=FALSE, fig.align='center', fig.width=10}
+analysis3 <- analysis %>%
+filter(transaction_timestamp >= start_date & transaction_timestamp <= end_date) %>%
+  filter(coupon_disc != 0 | coupon_match_disc != 0) %>%
+  mutate(transaction_date = date(transaction_timestamp),
+         transaction_week = week(transaction_timestamp)) %>%
+  group_by(transaction_week, transaction_date, campaign_id, marital_status) %>%
+  na.omit() %>%
+  summarize(total_sales = sum(sales_value))
+ggplot(analysis3, aes(x = transaction_week, y = total_sales, color = marital_status)) +
+  geom_smooth(se = FALSE) +
+  scale_y_continuous(name = "Sales", labels = scales::dollar_format()) +
+  labs(title = "Marital Status Group Weekly Sales Contribution",
+       x = "Week",
+       y = "Sales") +
+  theme_minimal()
+```
+
+**Demographic Insights:** Which demographics responded positively to the campaign efforts? The **married** group brought higher sales than the *unmarried* one, indicating that it should be the targeted group for the campaigns. However, they both have the same pattern which is an upward trend, dramatically increasing from week 1, and then peaking in **week 40**.
+
+<h1>What is the best time to reintroduce successful campaigns for the highest sales? </h1>
+
+```{r, message=FALSE, warning=FALSE, fig.align='center', fig.width=10}
+analysis18 <- analysis %>%  
+filter(transaction_timestamp >= start_date & transaction_timestamp <= end_date) %>%
+  filter(coupon_disc != 0 | coupon_match_disc != 0) %>%
+  mutate(transaction_date = date(transaction_timestamp),
+         transaction_week = week(transaction_timestamp)) %>%
+  filter(campaign_id == 18) %>%
+  group_by(transaction_week, transaction_date, campaign_id) %>%
+  summarize(total_sales = sum(sales_value))
+
+ggplot(analysis18, aes(x = transaction_date, y = total_sales, color = as.factor(campaign_id))) +
+  geom_line(size = 1, color = "#3F918C") +  
+  geom_point(size = 2, shape = 16, color = "#410155") + 
+  scale_y_continuous(name = "Sales", labels = scales::dollar_format(), limits = c(0, 400, 100)) +
+  labs(title = "Campaign 18 Daily Sales Trend",
+       x = "Date",
+       y = "Sales",
+       color = "Campaign") + 
+  facet_wrap(~ weekdays(transaction_date), scales = "free_x") +
+  theme_minimal()
+```
+
+**Optimal Timing:** What is the best time to reintroduce successful campaigns for the highest sales? The sales trends experience major fluctuations from *November 1 to December 15*, this might indicate the tendency of **holiday shopping**. Among all the days, sales are noticeably high on **Saturday** and **Sunday**, with the peak of $400, this points out that customers are more likely to purchase on the weekend.
